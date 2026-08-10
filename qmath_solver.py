@@ -43,7 +43,7 @@ def is_minecraft_window_title(title):
 
 def ensure_minecraft_foreground():
     if not is_minecraft_window_title(pyautogui.getActiveWindowTitle()):
-        raise RuntimeError("Minecraft debe ser la ventana activa")
+        raise RuntimeError("Minecraft must be the active window")
 
 
 def is_recent_duplicate(challenge, previous_challenge, previous_at, now):
@@ -69,7 +69,7 @@ def eval_math(n1, op, n2):
         return n1 * n2
     if op == "/":
         return n1 // n2
-    raise ValueError(f"Operador no compatible: {op}")
+    raise ValueError(f"Unsupported operator: {op}")
 
 
 def parse_challenge(line):
@@ -106,7 +106,7 @@ def parse_challenge(line):
     )
     if match:
         binary = match.group(1)
-        return f"{binary} (binario)", int(binary, 2)
+        return f"{binary} (binary)", int(binary, 2)
     return None
 
 
@@ -257,7 +257,7 @@ class QMathApp(ctk.CTk):
         """Update visual indicators for automine state in Qmath tab."""
         if hasattr(self, "qmath_automine_label"):
             color = self.GREEN if self.automine_enabled else self.MUTED
-            text = "Activado" if self.automine_enabled else "Desactivado"
+            text = "Enabled" if self.automine_enabled else "Disabled"
             self.qmath_automine_label.configure(text=text, text_color=color)
 
     def _on_qmath_automine_switch(self):
@@ -280,14 +280,14 @@ class QMathApp(ctk.CTk):
                 success = perform_automine()
                 if success:
                     self.after(0, lambda: self.set_status(
-                        "Automine ejecutado",
-                        "Click mantenido + F3+T completado correctamente.",
+                        "Automine complete",
+                        "Held click + F3+T completed successfully.",
                         self.GREEN
                     ))
                 else:
                     self.after(0, lambda: self.set_status(
-                        "Error en Automine",
-                        "Verifica que Minecraft sea la ventana activa.",
+                        "Automine failed",
+                        "Make sure Minecraft is the active window.",
                         self.RED
                     ))
             finally:
@@ -301,22 +301,22 @@ class QMathApp(ctk.CTk):
         if hasattr(self, "automine_activity_lbl"):
             if running:
                 self.automine_activity_lbl.configure(
-                    text="Ejecutando…", text_color=self.ORANGE
+                    text="Running…", text_color=self.ORANGE
                 )
             else:
                 self.automine_activity_lbl.configure(
-                    text="✓ Listo", text_color=self.GREEN
+                    text="✓ Ready", text_color=self.GREEN
                 )
         # Update automine tab status card
         if hasattr(self, "automine_status_title"):
             if running:
                 self.automine_status_dot.configure(text_color=self.ORANGE)
-                self.automine_status_title.configure(text="Ejecutando…")
-                self.automine_status_detail.configure(text="Click + F3+T en progreso…")
+                self.automine_status_title.configure(text="Running…")
+                self.automine_status_detail.configure(text="Held click + F3+T in progress…")
             else:
                 self.automine_status_dot.configure(text_color=self.GREEN)
-                self.automine_status_title.configure(text="Completado")
-                self.automine_status_detail.configure(text="Listo para ejecutar de nuevo.")
+                self.automine_status_title.configure(text="Complete")
+                self.automine_status_detail.configure(text="Ready to run again.")
 
     # ─── BUILD UI ─────────────────────────────────────────────────────
     def build_ui(self):
@@ -335,7 +335,7 @@ class QMathApp(ctk.CTk):
             font=("Segoe UI", 22, "bold"), text_color="#F3F7FB"
         ).pack(fill="x")
         ctk.CTkLabel(
-            title_box, text="Retos de Minecraft · Automine", anchor="w",
+            title_box, text="Minecraft Challenges · Automine", anchor="w",
             font=("Segoe UI", 11), text_color=self.MUTED
         ).pack(fill="x", pady=(2, 0))
 
@@ -350,7 +350,7 @@ class QMathApp(ctk.CTk):
         )
         self.tabview.pack(fill="both", expand=True, padx=18, pady=(2, 12))
 
-        tab_qmath = self.tabview.add("Resolver")
+        tab_qmath = self.tabview.add("Solve")
         tab_automine = self.tabview.add("Automine")
 
         self._build_qmath_tab(tab_qmath)
@@ -374,13 +374,13 @@ class QMathApp(ctk.CTk):
         )
         self.status_dot.pack(side="left", padx=(0, 8))
         self.status_title = ctk.CTkLabel(
-            status_row, text="Falta calibrar", anchor="w",
+            status_row, text="Calibration required", anchor="w",
             font=("Segoe UI", 15, "bold"), text_color="#F3F7FB"
         )
         self.status_title.pack(side="left", fill="x", expand=True)
         self.status_detail = ctk.CTkLabel(
             status_card,
-            text="Calibra la cuadrícula para comenzar.",
+            text="Calibrate the grid to get started.",
             anchor="w", justify="left", wraplength=430,
             font=("Segoe UI", 11), text_color=self.MUTED
         )
@@ -399,7 +399,7 @@ class QMathApp(ctk.CTk):
             font=("Segoe UI", 13, "bold"), text_color="#F3F7FB"
         ).pack(fill="x")
         self.qmath_automine_label = ctk.CTkLabel(
-            am_left, text="Desactivado", anchor="w",
+            am_left, text="Disabled", anchor="w",
             font=("Segoe UI", 10), text_color=self.MUTED
         )
         self.qmath_automine_label.pack(fill="x", pady=(2, 0))
@@ -416,7 +416,7 @@ class QMathApp(ctk.CTk):
 
         ctk.CTkLabel(
             automine_card,
-            text="Después de resolver: click mantenido + F3+T.",
+            text="After solving: hold left click + press F3+T.",
             anchor="w", justify="left", wraplength=430,
             font=("Segoe UI", 10), text_color=self.MUTED
         ).pack(fill="x", padx=16, pady=(0, 10))
@@ -425,14 +425,14 @@ class QMathApp(ctk.CTk):
         guide = ctk.CTkFrame(container, fg_color=self.CARD, corner_radius=10)
         guide.pack(fill="x", pady=(0, 6))
         ctk.CTkLabel(
-            guide, text="CALIBRACIÓN", anchor="w",
+            guide, text="CALIBRATION", anchor="w",
             font=("Segoe UI", 10, "bold"), text_color=self.CYAN
         ).pack(fill="x", padx=16, pady=(10, 6))
         ctk.CTkLabel(
             guide,
-            text="1   Centro arriba-izquierda  ·  1,1\n"
-                 "2   Centro abajo-derecha  ·  9,6\n\n"
-                 "Pulsa C en cada punto con /qmath abierto.",
+            text="1   Center of the top-left slot  ·  1,1\n"
+                 "2   Center of the bottom-right slot  ·  9,6\n\n"
+                 "Press C at each point while /qmath is open.",
             anchor="w", justify="left", font=("Segoe UI", 11), text_color="#D6E0EA"
         ).pack(fill="x", padx=16, pady=(0, 10))
 
@@ -440,13 +440,13 @@ class QMathApp(ctk.CTk):
         actions = ctk.CTkFrame(container, fg_color="transparent")
         actions.pack(fill="x", pady=(0, 6))
         self.calib_btn = ctk.CTkButton(
-            actions, text="Calibrar", height=38, corner_radius=9,
+            actions, text="Calibrate", height=38, corner_radius=9,
             command=self.start_calibration, font=("Segoe UI", 13, "bold"),
             fg_color="#087FA5", hover_color="#0A95BE"
         )
         self.calib_btn.pack(side="left", fill="x", expand=True, padx=(0, 8))
         ctk.CTkButton(
-            actions, text="Cambiar log", width=112, height=38, corner_radius=9,
+            actions, text="Choose log", width=112, height=38, corner_radius=9,
             command=self.select_log, font=("Segoe UI", 13, "bold"),
             fg_color="#24364A", hover_color="#30465E"
         ).pack(side="left")
@@ -461,14 +461,14 @@ class QMathApp(ctk.CTk):
         def toggle_settings():
             self.settings_visible = not self.settings_visible
             if self.settings_visible:
-                self.settings_toggle_btn.configure(text="▼ Retrasos")
+                self.settings_toggle_btn.configure(text="▼ Delays")
                 self.settings_content.pack(fill="x", padx=0, pady=(0, 5))
             else:
-                self.settings_toggle_btn.configure(text="▶ Retrasos")
+                self.settings_toggle_btn.configure(text="▶ Delays")
                 self.settings_content.pack_forget()
 
         self.settings_toggle_btn = ctk.CTkButton(
-            settings_card, text="▶ Retrasos", anchor="w",
+            settings_card, text="▶ Delays", anchor="w",
             font=("Segoe UI", 10, "bold"), text_color=self.CYAN,
             fg_color="transparent", hover_color=self.CARD_HOVER, corner_radius=10,
             command=toggle_settings
@@ -505,17 +505,17 @@ class QMathApp(ctk.CTk):
             slider.configure(command=on_change)
             setattr(self, attr_name, default_val)
 
-        create_slider(self.settings_content, "Abrir chat (T)", "delay_chat",
+        create_slider(self.settings_content, "Open chat (T)", "delay_chat",
                        self.config.get("delay_chat", 200), 50, 2000)
-        create_slider(self.settings_content, "Comando /qmath", "delay_cmd",
+        create_slider(self.settings_content, "/qmath command", "delay_cmd",
                        self.config.get("delay_cmd", 800), 100, 3000)
-        create_slider(self.settings_content, "Click dígito", "delay_digit",
+        create_slider(self.settings_content, "Digit click", "delay_digit",
                        self.config.get("delay_digit", 500), 50, 2000)
-        create_slider(self.settings_content, "Click enviar", "delay_submit",
+        create_slider(self.settings_content, "Submit click", "delay_submit",
                        self.config.get("delay_submit", 300), 50, 2000)
 
         ctk.CTkButton(
-            self.settings_content, text="Guardar", width=108, height=32, corner_radius=8,
+            self.settings_content, text="Save", width=108, height=32, corner_radius=8,
             command=self.save_config, font=("Segoe UI", 11, "bold"),
             fg_color="#087FA5", hover_color="#0A95BE"
         ).pack(pady=(5, 10))
@@ -524,11 +524,11 @@ class QMathApp(ctk.CTk):
         event_card = ctk.CTkFrame(container, fg_color=self.CARD, corner_radius=10)
         event_card.pack(fill="x", pady=(0, 4))
         ctk.CTkLabel(
-            event_card, text="ÚLTIMO RETO", anchor="w",
+            event_card, text="LAST CHALLENGE", anchor="w",
             font=("Segoe UI", 10, "bold"), text_color=self.CYAN
         ).pack(fill="x", padx=16, pady=(10, 2))
         self.last_event_lbl = ctk.CTkLabel(
-            event_card, text="Sin retos todavía", anchor="w",
+            event_card, text="No challenges yet", anchor="w",
             font=("Segoe UI", 13, "bold"), text_color="#F3F7FB"
         )
         self.last_event_lbl.pack(fill="x", padx=16)
@@ -576,7 +576,7 @@ class QMathApp(ctk.CTk):
             font=("Consolas", 12, "bold"), text_color=self.CYAN
         ).pack(padx=9, pady=5)
         ctk.CTkLabel(
-            hotkey_row, text="Atajo para ejecutar una vez", anchor="w",
+            hotkey_row, text="Hotkey to run once", anchor="w",
             font=("Segoe UI", 11), text_color=self.MUTED
         ).pack(side="left", padx=(10, 0))
 
@@ -591,13 +591,13 @@ class QMathApp(ctk.CTk):
         )
         self.automine_status_dot.pack(side="left", padx=(0, 8))
         self.automine_status_title = ctk.CTkLabel(
-            status_row, text="Listo", anchor="w",
+            status_row, text="Ready", anchor="w",
             font=("Segoe UI", 15, "bold"), text_color="#F3F7FB"
         )
         self.automine_status_title.pack(side="left", fill="x", expand=True)
         self.automine_status_detail = ctk.CTkLabel(
             status_card,
-            text="Listo para ejecutar.",
+            text="Ready to run.",
             anchor="w", justify="left", wraplength=430,
             font=("Segoe UI", 11), text_color=self.MUTED
         )
@@ -607,18 +607,18 @@ class QMathApp(ctk.CTk):
         activity_card = ctk.CTkFrame(container, fg_color=self.CARD, corner_radius=10)
         activity_card.pack(fill="x", pady=(0, 8))
         ctk.CTkLabel(
-            activity_card, text="ACTIVIDAD", anchor="w",
+            activity_card, text="ACTIVITY", anchor="w",
             font=("Segoe UI", 10, "bold"), text_color=self.CYAN
         ).pack(fill="x", padx=16, pady=(10, 2))
         self.automine_activity_lbl = ctk.CTkLabel(
-            activity_card, text="Sin actividad", anchor="w",
+            activity_card, text="No activity yet", anchor="w",
             font=("Segoe UI", 12, "bold"), text_color=self.MUTED
         )
         self.automine_activity_lbl.pack(fill="x", padx=16, pady=(0, 5))
 
         # ── Run manually button ──
         self.manual_automine_btn = ctk.CTkButton(
-            activity_card, text="Ejecutar ahora", height=36, corner_radius=8,
+            activity_card, text="Run now", height=36, corner_radius=8,
             command=self._manual_automine, font=("Segoe UI", 12, "bold"),
             fg_color="#24364A", hover_color="#30465E"
         )
@@ -654,11 +654,11 @@ class QMathApp(ctk.CTk):
             with open(CONFIG_PATH, "w", encoding="utf-8") as f:
                 json.dump(self.config, f, indent=4)
             self.set_status(
-                "Configuración guardada",
-                "Los retrasos se guardaron correctamente.", self.GREEN
+                "Settings saved",
+                "Input delays were saved successfully.", self.GREEN
             )
         except Exception as e:
-            self.set_status("Error al guardar", str(e), self.RED)
+            self.set_status("Could not save settings", str(e), self.RED)
 
     # ─── APP LIFECYCLE ────────────────────────────────────────────────
     def close_app(self):
@@ -682,21 +682,21 @@ class QMathApp(ctk.CTk):
 
     def refresh_log_label(self):
         connected = self.log_path.is_file()
-        label = f"{'Registro conectado' if connected else 'Registro no encontrado'}  ·  {self.log_path.name}"
+        label = f"{'Log connected' if connected else 'Log not found'}  ·  {self.log_path.name}"
         self.log_lbl.configure(text=label, text_color=self.MUTED if connected else self.RED)
 
     def select_log(self):
         selected = filedialog.askopenfilename(
-            title="Selecciona latest.log",
-            filetypes=[("Registro de Minecraft", "*.log"), ("Todos", "*.*")]
+            title="Select latest.log",
+            filetypes=[("Minecraft logs", "*.log"), ("All files", "*.*")]
         )
         if selected:
             self.log_path = Path(selected)
             self.log_changed = True
             self.refresh_log_label()
             self.set_status(
-                "Archivo conectado",
-                "Ahora calibra la cuadrícula para empezar.", self.CYAN
+                "Log connected",
+                "Now calibrate the grid to get started.", self.CYAN
             )
 
     # ─── CALIBRATION ──────────────────────────────────────────────────
@@ -716,26 +716,26 @@ class QMathApp(ctk.CTk):
     def calibration_process(self):
         try:
             self.set_status(
-                "Paso 1 de 2",
-                "Pon el cursor en el CENTRO de la casilla 1,1 y presiona C.",
+                "Step 1 of 2",
+                "Place the cursor at the CENTER of slot 1,1 and press C.",
                 self.ORANGE
             )
             x1, y1 = self.capture_c_position()
             self.set_status(
-                "Paso 2 de 2",
-                "Pon el cursor en el CENTRO de la casilla 9,6 y presiona C.",
+                "Step 2 of 2",
+                "Place the cursor at the CENTER of slot 9,6 and press C.",
                 self.ORANGE
             )
             x9, y6 = self.capture_c_position()
             if x9 <= x1 or y6 <= y1 or (x9 - x1) < 80 or (y6 - y1) < 50:
-                raise ValueError("Los puntos deben ir de arriba-izquierda a abajo-derecha")
+                raise ValueError("Points must run from top-left to bottom-right")
 
             CALIBRATION.update(x1=x1, y1=y1, dx=(x9 - x1) / 8, dy=(y6 - y1) / 5)
             self.is_calibrated = True
             self.is_waiting_event = True
             self.set_status(
-                "Activo y esperando",
-                "El registro está conectado. Puedes volver al juego.",
+                "Active and waiting",
+                "The log is connected. You can return to the game.",
                 self.GREEN
             )
 
@@ -743,29 +743,29 @@ class QMathApp(ctk.CTk):
             if self.automine_enabled and not self.automine_running:
                 time.sleep(0.5)
                 self.set_status(
-                    "Ejecutando Automine",
-                    "Calibración completada. Iniciando automine…",
+                    "Running Automine",
+                    "Calibration complete. Starting Automine…",
                     self.CYAN
                 )
                 time.sleep(0.5)
                 self._execute_automine_async()
 
         except Exception as error:
-            self.set_status("No se pudo calibrar", str(error), self.RED)
+            self.set_status("Calibration failed", str(error), self.RED)
         finally:
-            self.after(0, lambda: self.calib_btn.configure(state="normal", text="Recalibrar"))
+            self.after(0, lambda: self.calib_btn.configure(state="normal", text="Recalibrate"))
 
     # ─── SOLVE & SUBMIT ──────────────────────────────────────────────
     def solve_and_submit(self, expression, answer):
         if answer < 0:
-            raise ValueError("El teclado de /qmath no permite respuestas negativas")
+            raise ValueError("The /qmath keypad does not support negative answers")
 
         answer_str = str(answer)
         if len(answer_str) > MAX_ANSWER_DIGITS:
-            raise ValueError("La respuesta supera el límite de seguridad")
+            raise ValueError("The answer exceeds the safety limit")
         self.set_status(
-            "Reto detectado",
-            f"{expression} = {answer_str}. Enviando respuesta…",
+            "Challenge detected",
+            f"{expression} = {answer_str}. Submitting answer…",
             self.CYAN
         )
         self.set_last_event(f"{expression}  =  {answer_str}")
@@ -816,8 +816,8 @@ class QMathApp(ctk.CTk):
             if not path.is_file():
                 if not missing_reported:
                     self.set_status(
-                        "No encuentro el registro",
-                        "Pulsa Cambiar log y selecciona latest.log.",
+                        "Log not found",
+                        "Click Choose log and select latest.log.",
                         self.RED
                     )
                     missing_reported = True
@@ -851,8 +851,8 @@ class QMathApp(ctk.CTk):
                 try:
                     self.solve_and_submit(*challenge)
                     self.set_status(
-                        "Activo y esperando",
-                        "Respuesta enviada. Esperando el próximo reto.",
+                        "Active and waiting",
+                        "Answer submitted. Waiting for the next challenge.",
                         self.GREEN
                     )
 
@@ -860,35 +860,35 @@ class QMathApp(ctk.CTk):
                     if self.automine_enabled and not self.automine_running:
                         time.sleep(1)
                         self.set_status(
-                            "Ejecutando Automine",
-                            "Reto resuelto. Iniciando automine…",
+                            "Running Automine",
+                            "Challenge solved. Starting Automine…",
                             self.CYAN
                         )
                         self._execute_automine_async()
 
                 except Exception as error:
-                    self.set_status("Error al responder", str(error), self.RED)
+                    self.set_status("Could not submit answer", str(error), self.RED)
                 finally:
                     self.is_waiting_event = True
             except OSError as error:
-                self.set_status("Error al leer el registro", str(error), self.RED)
+                self.set_status("Could not read log", str(error), self.RED)
                 time.sleep(0.8)
 
 
 def self_check():
     assert LOGO_ASSET == "imgs/qmath_logo.png"
     assert parse_challenge("[CHAT] * Solve 448 + 346") == ("448 + 346", 794)
-    assert parse_challenge("[CHAT] Convert to decimal: 10110") == ("10110 (binario)", 22)
+    assert parse_challenge("[CHAT] Convert to decimal: 10110") == ("10110 (binary)", 22)
     assert parse_challenge("Solve 1 + 2") is None
     assert parse_challenge("[CHAT] <Player> Solve 1 + 2") is None
-    assert parse_challenge("[CHAT] * Solve 1 + 2 texto extra") is None
+    assert parse_challenge("[CHAT] * Solve 1 + 2 extra text") is None
     assert parse_challenge("[CHAT] * Solve 6 \u00d7 7") == ("6 \u00d7 7", 42)
     assert parse_challenge("[CHAT] * Solve 1 / 0") is None
     assert parse_challenge("[CHAT] * Solve 1234567 + 1") is None
     assert parse_challenge("[CHAT] Convert to decimal: " + "1" * 33) is None
     assert is_minecraft_window_title("Minecraft 1.21.8")
     assert not is_minecraft_window_title("Minecraft Launcher")
-    assert not is_minecraft_window_title("Bloc de notas")
+    assert not is_minecraft_window_title("Notepad")
     challenge = ("1 + 1", 2)
     assert is_recent_duplicate(challenge, challenge, 10.0, 11.0)
     assert not is_recent_duplicate(challenge, challenge, 10.0, 13.0)
@@ -898,7 +898,7 @@ def self_check():
     original_mouse_up = pyautogui.mouseUp
     original_key_release = keyboard.release
     try:
-        pyautogui.getActiveWindowTitle = lambda: "Bloc de notas"
+        pyautogui.getActiveWindowTitle = lambda: "Notepad"
         pyautogui.mouseUp = lambda **_kwargs: input_events.append("mouse-up")
         keyboard.release = lambda _key: input_events.append("key-release")
         assert not perform_automine()
