@@ -43,13 +43,9 @@ Before running a release executable, verify the SHA-256 checksum published with 
 
 To enable the optional Automine workflow, turn it on in the application or use the **Automine** tab. Press `Alt + A` to run it once manually.
 
-By default, the application reads:
+The application automatically detects the active `latest.log` across Vanilla, OptiFine, Fabric (including installations with Essential mod), Forge, and third-party launchers (Prism, Modrinth, CurseForge, Lunar, Feather).
 
-```text
-%APPDATA%\.minecraft\logs\latest.log
-```
-
-If your Minecraft launcher uses another location, click **Change log** and select `latest.log` manually.
+If you want to pin a specific log file, click **Choose log**. You can return to automatic detection at any time with **Auto log**.
 
 ## Run from source
 

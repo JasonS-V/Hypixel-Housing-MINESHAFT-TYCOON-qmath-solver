@@ -1,3 +1,5 @@
+import ctypes
+from ctypes import wintypes
 import json
 import os
 import re
@@ -29,8 +31,76 @@ NUMBER_SLOTS = {
     "6": (7, 3), "7": (5, 2), "8": (6, 2),
     "9": (7, 2),
 }
-SUBMIT_SLOT = (2, 5)
+SUBMIT_SLOT = (2, 2)
 CALIBRATION = {"x1": 0, "y1": 0, "dx": 0, "dy": 0}
+
+
+def get_candidate_log_paths():
+    """Discover all latest.log files across Vanilla, Fabric, Forge, and mod launchers."""
+    appdata = Path(os.getenv("APPDATA", ""))
+    userprofile = Path(os.getenv("USERPROFILE", ""))
+    candidates = set()
+
+    # 1. Default .minecraft directory
+    default_log = appdata / ".minecraft" / "logs" / "latest.log"
+    if default_log.is_file():
+        candidates.add(default_log)
+
+    # 2. Profiles defined in launcher_profiles.json (custom gameDir for Fabric/Forge/installations)
+    profiles_file = appdata / ".minecraft" / "launcher_profiles.json"
+    if profiles_file.is_file():
+        try:
+            with open(profiles_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                for profile in data.get("profiles", {}).values():
+                    gdir = profile.get("gameDir")
+                    if gdir:
+                        cand = Path(gdir) / "logs" / "latest.log"
+                        if cand.is_file():
+                            candidates.add(cand)
+        except Exception:
+            pass
+
+    # 3. .minecraft subdirectories (installations, profiles, versions)
+    for sub in ("installations", "profiles", "versions"):
+        sub_dir = appdata / ".minecraft" / sub
+        if sub_dir.is_dir():
+            try:
+                for cand in sub_dir.glob("*/logs/latest.log"):
+                    if cand.is_file():
+                        candidates.add(cand)
+            except Exception:
+                pass
+
+    # 4. Known third-party launchers (Prism Launcher, Modrinth, CurseForge, Lunar, Feather)
+    for root in (
+        appdata / "PrismLauncher" / "instances",
+        appdata / "com.modrinth.theseus" / "profiles",
+        userprofile / "curseforge" / "minecraft" / "Instances",
+        userprofile / ".lunarclient" / "offline" / "multiver",
+        appdata / ".feather" / "user-mods",
+    ):
+        if root.is_dir():
+            try:
+                for cand in root.glob("*/logs/latest.log"):
+                    if cand.is_file():
+                        candidates.add(cand)
+                for cand in root.glob("*/.minecraft/logs/latest.log"):
+                    if cand.is_file():
+                        candidates.add(cand)
+            except Exception:
+                pass
+
+    return sorted(candidates, key=lambda p: p.stat().st_mtime, reverse=True)
+
+
+def find_active_log_path():
+    """Return the most recently modified latest.log among candidate paths."""
+    candidates = get_candidate_log_paths()
+    if candidates:
+        return candidates[0]
+    return DEFAULT_LOG_PATH
+
 
 def resource_path(relative_path):
     return Path(getattr(sys, "_MEIPASS", APP_DIR)) / relative_path
@@ -38,11 +108,54 @@ def resource_path(relative_path):
 
 def is_minecraft_window_title(title):
     normalized = (title or "").casefold()
-    return "minecraft" in normalized and "launcher" not in normalized
+    if not normalized or "launcher" in normalized:
+        return False
+    return any(k in normalized for k in ("minecraft", "lunar", "badlion", "feather", "essential"))
+
+
+def is_minecraft_foreground():
+    """Check if the active window belongs to Minecraft (by title or process name)."""
+    try:
+        title = pyautogui.getActiveWindowTitle()
+        if title:
+            return is_minecraft_window_title(title)
+    except Exception:
+        pass
+
+    # Fallback checking active window process (for borderless / fullscreen modes)
+    try:
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        hwnd = user32.GetForegroundWindow()
+        if hwnd:
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length > 0:
+                buff = ctypes.create_unicode_buffer(length + 1)
+                user32.GetWindowTextW(hwnd, buff, length + 1)
+                if is_minecraft_window_title(buff.value):
+                    return True
+
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            if pid.value:
+                h_proc = kernel32.OpenProcess(0x1000, False, pid.value)
+                if h_proc:
+                    try:
+                        proc_buff = ctypes.create_unicode_buffer(1024)
+                        size = wintypes.DWORD(len(proc_buff))
+                        if kernel32.QueryFullProcessImageNameW(h_proc, 0, proc_buff, ctypes.byref(size)):
+                            proc_name = Path(proc_buff.value).name.casefold()
+                            if proc_name in ("javaw.exe", "java.exe"):
+                                return True
+                    finally:
+                        kernel32.CloseHandle(h_proc)
+    except Exception:
+        pass
+    return False
 
 
 def ensure_minecraft_foreground():
-    if not is_minecraft_window_title(pyautogui.getActiveWindowTitle()):
+    if not is_minecraft_foreground():
         raise RuntimeError("Minecraft must be the active window")
 
 
@@ -187,7 +300,8 @@ class QMathApp(ctk.CTk):
         except Exception:
             pass
 
-        self.log_path = DEFAULT_LOG_PATH
+        self.auto_detect_log = True
+        self.log_path = find_active_log_path()
         self.is_calibrated = False
         self.is_waiting_event = False
         self.is_closing = False
@@ -203,7 +317,9 @@ class QMathApp(ctk.CTk):
             "delay_chat": 200,
             "delay_cmd": 800,
             "delay_digit": 500,
-            "delay_submit": 300
+            "delay_submit": 300,
+            "auto_detect_log": True,
+            "log_path": "",
         }
         self.load_config()
 
@@ -445,9 +561,15 @@ class QMathApp(ctk.CTk):
             fg_color="#087FA5", hover_color="#0A95BE"
         )
         self.calib_btn.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self.auto_log_btn = ctk.CTkButton(
+            actions, text="Auto log", width=88, height=38, corner_radius=9,
+            command=self.reset_auto_log, font=("Segoe UI", 12, "bold"),
+            fg_color="#1E3A5F", hover_color="#2B4C7E"
+        )
+        self.auto_log_btn.pack(side="left", padx=(0, 8))
         ctk.CTkButton(
-            actions, text="Choose log", width=112, height=38, corner_radius=9,
-            command=self.select_log, font=("Segoe UI", 13, "bold"),
+            actions, text="Choose log", width=98, height=38, corner_radius=9,
+            command=self.select_log, font=("Segoe UI", 12, "bold"),
             fg_color="#24364A", hover_color="#30465E"
         ).pack(side="left")
 
@@ -638,6 +760,12 @@ class QMathApp(ctk.CTk):
                     # Restore automine state if saved
                     if "automine_enabled" in data:
                         self.automine_enabled = data["automine_enabled"]
+                    if "auto_detect_log" in data:
+                        self.auto_detect_log = bool(data["auto_detect_log"])
+                    if not self.auto_detect_log and data.get("log_path"):
+                        saved_path = Path(data["log_path"])
+                        if saved_path.is_file():
+                            self.log_path = saved_path
         except Exception:
             pass
 
@@ -649,13 +777,15 @@ class QMathApp(ctk.CTk):
                 "delay_digit": getattr(self, "delay_digit", 500),
                 "delay_submit": getattr(self, "delay_submit", 300),
                 "automine_enabled": self.automine_enabled,
+                "auto_detect_log": self.auto_detect_log,
+                "log_path": str(self.log_path) if getattr(self, "log_path", None) else "",
             }
             CONFIG_PATH.parent.mkdir(parents=True, exist_ok=True)
             with open(CONFIG_PATH, "w", encoding="utf-8") as f:
                 json.dump(self.config, f, indent=4)
             self.set_status(
                 "Settings saved",
-                "Input delays were saved successfully.", self.GREEN
+                "Input delays and settings were saved successfully.", self.GREEN
             )
         except Exception as e:
             self.set_status("Could not save settings", str(e), self.RED)
@@ -682,8 +812,24 @@ class QMathApp(ctk.CTk):
 
     def refresh_log_label(self):
         connected = self.log_path.is_file()
-        label = f"{'Log connected' if connected else 'Log not found'}  ·  {self.log_path.name}"
+        source = self.log_path.parent.parent.name if self.log_path.parent.name == "logs" else self.log_path.parent.name
+        mode_badge = "Auto" if self.auto_detect_log else "Manual"
+        label = f"{'Log connected' if connected else 'Log not found'}  ·  {source} [{mode_badge}]"
         self.log_lbl.configure(text=label, text_color=self.MUTED if connected else self.RED)
+
+    def reset_auto_log(self):
+        self.auto_detect_log = True
+        active = find_active_log_path()
+        if active:
+            self.log_path = active
+        self.log_changed = True
+        self.save_config()
+        self.refresh_log_label()
+        source = self.log_path.parent.parent.name if self.log_path.parent.name == "logs" else self.log_path.parent.name
+        self.set_status(
+            "Auto log active",
+            f"Now monitoring active instance: {source}", self.GREEN
+        )
 
     def select_log(self):
         selected = filedialog.askopenfilename(
@@ -692,11 +838,13 @@ class QMathApp(ctk.CTk):
         )
         if selected:
             self.log_path = Path(selected)
+            self.auto_detect_log = False
             self.log_changed = True
+            self.save_config()
             self.refresh_log_label()
             self.set_status(
                 "Log connected",
-                "Now calibrate the grid to get started.", self.CYAN
+                f"Selected: {self.log_path.name} (Manual mode)", self.CYAN
             )
 
     # ─── CALIBRATION ──────────────────────────────────────────────────
@@ -800,8 +948,24 @@ class QMathApp(ctk.CTk):
         missing_reported = False
         last_challenge = None
         last_challenge_at = 0.0
+        last_candidate_check = 0.0
 
         while not self.is_closing:
+            now = time.monotonic()
+            if self.auto_detect_log and (now - last_candidate_check > 2.5):
+                last_candidate_check = now
+                try:
+                    newest = find_active_log_path()
+                    if newest and newest != self.log_path:
+                        cur_mtime = self.log_path.stat().st_mtime if self.log_path.is_file() else 0
+                        new_mtime = newest.stat().st_mtime if newest.is_file() else 0
+                        if new_mtime > cur_mtime + 1.0:
+                            self.log_path = newest
+                            self.log_changed = True
+                            self.after(0, self.refresh_log_label)
+                except Exception:
+                    pass
+
             if not self.is_calibrated:
                 time.sleep(0.3)
                 continue
@@ -817,7 +981,7 @@ class QMathApp(ctk.CTk):
                 if not missing_reported:
                     self.set_status(
                         "Log not found",
-                        "Click Choose log and select latest.log.",
+                        "Click Choose log or Auto log to find latest.log.",
                         self.RED
                     )
                     missing_reported = True
@@ -877,7 +1041,10 @@ class QMathApp(ctk.CTk):
 
 def self_check():
     assert LOGO_ASSET == "imgs/qmath_logo.png"
+    assert SUBMIT_SLOT == (2, 2)
     assert parse_challenge("[CHAT] * Solve 448 + 346") == ("448 + 346", 794)
+    assert parse_challenge("[Render thread/INFO]: [System] [CHAT] * Solve: 420 - 143") == ("420 - 143", 277)
+    assert parse_challenge("[Render thread/INFO]: [System] [CHAT] * Solve: 17 x 11") == ("17 x 11", 187)
     assert parse_challenge("[CHAT] Convert to decimal: 10110") == ("10110 (binary)", 22)
     assert parse_challenge("Solve 1 + 2") is None
     assert parse_challenge("[CHAT] <Player> Solve 1 + 2") is None
@@ -887,8 +1054,12 @@ def self_check():
     assert parse_challenge("[CHAT] * Solve 1234567 + 1") is None
     assert parse_challenge("[CHAT] Convert to decimal: " + "1" * 33) is None
     assert is_minecraft_window_title("Minecraft 1.21.8")
+    assert is_minecraft_window_title("Minecraft* 1.20.4")
+    assert is_minecraft_window_title("Essential - Minecraft 1.20.4")
+    assert is_minecraft_window_title("Lunar Client 1.20.4")
     assert not is_minecraft_window_title("Minecraft Launcher")
     assert not is_minecraft_window_title("Notepad")
+    assert find_active_log_path().name == "latest.log"
     challenge = ("1 + 1", 2)
     assert is_recent_duplicate(challenge, challenge, 10.0, 11.0)
     assert not is_recent_duplicate(challenge, challenge, 10.0, 13.0)
