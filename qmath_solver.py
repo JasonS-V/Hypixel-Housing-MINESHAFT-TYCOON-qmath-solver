@@ -272,6 +272,387 @@ ctk.set_appearance_mode("dark")
 ctk.set_default_color_theme("blue")
 
 
+class DelaysModal(ctk.CTkToplevel):
+    """Modal dialog for configuring input delay timings with smooth animations."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.parent = parent
+        self.title("Input Delays & Settings")
+        self.geometry("490x440")
+        self.resizable(False, False)
+        self.configure(fg_color=parent.BG)
+        self.transient(parent)
+        self.grab_set()
+
+        self._closing = False
+        self.attributes("-alpha", 0.0)
+        self.protocol("WM_DELETE_WINDOW", self.smooth_close)
+
+        try:
+            x = parent.winfo_x() + (parent.winfo_width() - 490) // 2
+            y = parent.winfo_y() + (parent.winfo_height() - 440) // 2
+            self.geometry(f"+{max(0, x)}+{max(0, y)}")
+        except Exception:
+            pass
+
+        # Header
+        header = ctk.CTkFrame(self, fg_color="transparent")
+        header.pack(fill="x", padx=22, pady=(18, 4))
+        ctk.CTkLabel(
+            header, text="⚙ Input Delays & Timing", anchor="w",
+            font=("Segoe UI", 16, "bold"), text_color="#F3F7FB"
+        ).pack(fill="x")
+        ctk.CTkLabel(
+            header, text="Fine-tune delay durations between simulated inputs to match your ping.",
+            anchor="w", wraplength=440, font=("Segoe UI", 11), text_color=parent.MUTED
+        ).pack(fill="x", pady=(2, 0))
+
+        # Sliders Card (Subtle dark border, no neon)
+        card = ctk.CTkFrame(self, fg_color=parent.CARD, border_width=1, border_color="#182738", corner_radius=10)
+        card.pack(fill="x", padx=20, pady=(10, 14))
+
+        def create_slider(label_text, attr_name, default_val, min_val, max_val, hint):
+            row = ctk.CTkFrame(card, fg_color="transparent")
+            row.pack(fill="x", padx=16, pady=5)
+
+            top_row = ctk.CTkFrame(row, fg_color="transparent")
+            top_row.pack(fill="x")
+            ctk.CTkLabel(
+                top_row, text=label_text, anchor="w",
+                font=("Segoe UI", 11, "bold"), text_color="#F3F7FB"
+            ).pack(side="left")
+            val_lbl = ctk.CTkLabel(
+                top_row, text=f"{default_val} ms", anchor="e",
+                font=("Segoe UI", 11, "bold"), text_color=parent.ORANGE
+            )
+            val_lbl.pack(side="right")
+
+            ctk.CTkLabel(
+                row, text=hint, anchor="w",
+                font=("Segoe UI", 10), text_color=parent.MUTED
+            ).pack(fill="x", pady=(1, 3))
+
+            slider = ctk.CTkSlider(
+                row, from_=min_val, to=max_val,
+                number_of_steps=int((max_val - min_val) / 50),
+                button_color="#087FA5", button_hover_color="#0A95BE",
+                progress_color="#087FA5"
+            )
+            slider.set(default_val)
+            slider.pack(fill="x")
+
+            def on_change(value):
+                val = int(value)
+                setattr(parent, attr_name, val)
+                val_lbl.configure(text=f"{val} ms")
+
+            slider.configure(command=on_change)
+
+        create_slider("Open chat (T key)", "delay_chat",
+                      getattr(parent, "delay_chat", 200), 50, 2000,
+                      "Pause after pressing T before typing command")
+        create_slider("/qmath command", "delay_cmd",
+                      getattr(parent, "delay_cmd", 800), 100, 3000,
+                      "Pause for server to open chest interface")
+        create_slider("Digit clicks", "delay_digit",
+                      getattr(parent, "delay_digit", 500), 50, 2000,
+                      "Interval between clicking each number slot")
+        create_slider("Submit click", "delay_submit",
+                      getattr(parent, "delay_submit", 300), 50, 2000,
+                      "Pause before clicking the submit slot (2,2)")
+
+        # Modal Actions
+        actions = ctk.CTkFrame(self, fg_color="transparent")
+        actions.pack(fill="x", padx=20, pady=(0, 16))
+
+        self.save_btn = ctk.CTkButton(
+            actions, text="Save Settings", width=120, height=36, corner_radius=8,
+            command=self._save_settings, font=("Segoe UI", 12, "bold"),
+            fg_color="#087FA5", hover_color="#0A95BE"
+        )
+        self.save_btn.pack(side="right", padx=(8, 0))
+
+        ctk.CTkButton(
+            actions, text="Close", width=86, height=36, corner_radius=8,
+            command=self.smooth_close, font=("Segoe UI", 12),
+            fg_color="#1E293B", hover_color="#334155"
+        ).pack(side="right")
+
+        self._fade_in()
+
+    def _fade_in(self, target=0.98, step=0.14, delay=14):
+        def _tick(cur):
+            if not self.winfo_exists() or self._closing:
+                return
+            cur = round(min(target, cur + step), 2)
+            try:
+                self.attributes("-alpha", cur)
+            except Exception:
+                pass
+            if cur < target:
+                self.after(delay, lambda: _tick(cur))
+        self.after(10, lambda: _tick(0.0))
+
+    def smooth_close(self, on_finish=None, step=0.15, delay=12):
+        if self._closing:
+            return
+        self._closing = True
+
+        def _tick(cur):
+            if not self.winfo_exists():
+                return
+            cur = round(max(0.0, cur - step), 2)
+            try:
+                self.attributes("-alpha", cur)
+            except Exception:
+                pass
+            if cur > 0.0:
+                self.after(delay, lambda: _tick(cur))
+            else:
+                if on_finish:
+                    on_finish()
+                self.destroy()
+
+        try:
+            cur = float(self.attributes("-alpha"))
+        except Exception:
+            cur = 1.0
+        _tick(cur)
+
+    def _save_settings(self):
+        self.parent.save_config()
+        self.save_btn.configure(text="✓ Saved!")
+        self.after(1200, lambda: self.save_btn.configure(text="Save Settings"))
+
+
+class CalibrationModal(ctk.CTkToplevel):
+    """Modal dialog guiding step-by-step grid calibration with smooth animations."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.parent = parent
+        self.title("Grid Calibration Assistant")
+        self.geometry("520x460")
+        self.resizable(False, False)
+        self.configure(fg_color=parent.BG)
+        self.transient(parent)
+        self.grab_set()
+
+        self.cancelled = False
+        self._closing = False
+        self.attributes("-alpha", 0.0)
+        self.protocol("WM_DELETE_WINDOW", self.cancel_calibration)
+
+        try:
+            x = parent.winfo_x() + (parent.winfo_width() - 520) // 2
+            y = parent.winfo_y() + (parent.winfo_height() - 460) // 2
+            self.geometry(f"+{max(0, x)}+{max(0, y)}")
+        except Exception:
+            pass
+
+        header = ctk.CTkFrame(self, fg_color="transparent")
+        header.pack(fill="x", padx=22, pady=(18, 4))
+        ctk.CTkLabel(
+            header, text="🎯 Grid Calibration Assistant", anchor="w",
+            font=("Segoe UI", 16, "bold"), text_color="#F3F7FB"
+        ).pack(fill="x")
+        ctk.CTkLabel(
+            header, text="Open /qmath in Minecraft and press 'C' at the two indicated slots.",
+            anchor="w", wraplength=470, font=("Segoe UI", 11), text_color=parent.MUTED
+        ).pack(fill="x", pady=(2, 0))
+
+        # Steps container
+        steps_frame = ctk.CTkFrame(self, fg_color="transparent")
+        steps_frame.pack(fill="x", padx=20, pady=10)
+
+        # Step 1 Card (Subtle dark border, no neon)
+        self.step1_card = ctk.CTkFrame(
+            steps_frame, fg_color="#112033", border_width=1, border_color="#182738", corner_radius=10
+        )
+        self.step1_card.pack(fill="x", pady=(0, 6))
+        row1 = ctk.CTkFrame(self.step1_card, fg_color="transparent")
+        row1.pack(fill="x", padx=14, pady=10)
+        self.step1_badge = ctk.CTkLabel(
+            row1, text="1", width=28, height=28, corner_radius=14,
+            fg_color="#087FA5", text_color="#FFFFFF", font=("Segoe UI", 13, "bold")
+        )
+        self.step1_badge.pack(side="left", padx=(0, 10))
+        t1_box = ctk.CTkFrame(row1, fg_color="transparent")
+        t1_box.pack(side="left", fill="x", expand=True)
+        self.step1_title = ctk.CTkLabel(
+            t1_box, text="Step 1: Top-Left Slot (1, 1)", anchor="w",
+            font=("Segoe UI", 12, "bold"), text_color="#F3F7FB"
+        )
+        self.step1_title.pack(fill="x")
+        self.step1_detail = ctk.CTkLabel(
+            t1_box, text="Hover cursor over center of slot (1, 1) and press 'C'", anchor="w",
+            font=("Segoe UI", 10), text_color=parent.MUTED
+        )
+        self.step1_detail.pack(fill="x")
+
+        # Step 2 Card (Subtle dark border, no neon)
+        self.step2_card = ctk.CTkFrame(
+            steps_frame, fg_color=parent.CARD, border_width=1, border_color="#182738", corner_radius=10
+        )
+        self.step2_card.pack(fill="x", pady=(0, 6))
+        row2 = ctk.CTkFrame(self.step2_card, fg_color="transparent")
+        row2.pack(fill="x", padx=14, pady=10)
+        self.step2_badge = ctk.CTkLabel(
+            row2, text="2", width=28, height=28, corner_radius=14,
+            fg_color="#1E293B", text_color=parent.MUTED, font=("Segoe UI", 13, "bold")
+        )
+        self.step2_badge.pack(side="left", padx=(0, 10))
+        t2_box = ctk.CTkFrame(row2, fg_color="transparent")
+        t2_box.pack(side="left", fill="x", expand=True)
+        self.step2_title = ctk.CTkLabel(
+            t2_box, text="Step 2: Bottom-Right Slot (9, 6)", anchor="w",
+            font=("Segoe UI", 12, "bold"), text_color=parent.MUTED
+        )
+        self.step2_title.pack(fill="x")
+        self.step2_detail = ctk.CTkLabel(
+            t2_box, text="Hover cursor over center of slot (9, 6) and press 'C'", anchor="w",
+            font=("Segoe UI", 10), text_color=parent.MUTED
+        )
+        self.step2_detail.pack(fill="x")
+
+        # Status guide box (Subtle dark border, no neon)
+        guide_box = ctk.CTkFrame(self, fg_color="#081424", border_width=1, border_color="#142338", corner_radius=10)
+        guide_box.pack(fill="x", padx=20, pady=(0, 12))
+        g_row = ctk.CTkFrame(guide_box, fg_color="transparent")
+        g_row.pack(fill="x", padx=14, pady=10)
+        self.status_msg_lbl = ctk.CTkLabel(
+            g_row, text="● Waiting for Step 1: Hover over slot (1, 1) and press 'C'...",
+            anchor="w", font=("Segoe UI", 11, "bold"), text_color=parent.CYAN
+        )
+        self.status_msg_lbl.pack(fill="x")
+
+        # Actions
+        btn_row = ctk.CTkFrame(self, fg_color="transparent")
+        btn_row.pack(fill="x", padx=20, pady=(0, 16))
+        self.cancel_btn = ctk.CTkButton(
+            btn_row, text="Cancel", width=96, height=36, corner_radius=8,
+            command=self.cancel_calibration, font=("Segoe UI", 12),
+            fg_color="#1E293B", hover_color="#334155"
+        )
+        self.cancel_btn.pack(side="right")
+
+        self._fade_in()
+        threading.Thread(target=self._run_calibration, daemon=True).start()
+
+    def _fade_in(self, target=0.98, step=0.14, delay=14):
+        def _tick(cur):
+            if not self.winfo_exists() or self._closing:
+                return
+            cur = round(min(target, cur + step), 2)
+            try:
+                self.attributes("-alpha", cur)
+            except Exception:
+                pass
+            if cur < target:
+                self.after(delay, lambda: _tick(cur))
+        self.after(10, lambda: _tick(0.0))
+
+    def smooth_close(self, on_finish=None, step=0.15, delay=12):
+        if self._closing:
+            return
+        self._closing = True
+
+        def _tick(cur):
+            if not self.winfo_exists():
+                return
+            cur = round(max(0.0, cur - step), 2)
+            try:
+                self.attributes("-alpha", cur)
+            except Exception:
+                pass
+            if cur > 0.0:
+                self.after(delay, lambda: _tick(cur))
+            else:
+                if on_finish:
+                    on_finish()
+                self.destroy()
+
+        try:
+            cur = float(self.attributes("-alpha"))
+        except Exception:
+            cur = 1.0
+        _tick(cur)
+
+    def set_step(self, step):
+        if step == 2:
+            self.step1_card.configure(fg_color=self.parent.CARD, border_color="#182738")
+            self.step1_badge.configure(fg_color="#104736", text="✓")
+            self.step1_title.configure(text_color=self.parent.GREEN)
+
+            self.step2_card.configure(fg_color="#112033", border_color="#182738")
+            self.step2_badge.configure(fg_color="#087FA5", text_color="#FFFFFF")
+            self.step2_title.configure(text_color="#F3F7FB")
+            self.status_msg_lbl.configure(
+                text="● Waiting for Step 2: Hover over slot (9, 6) and press 'C'...",
+                text_color=self.parent.ORANGE
+            )
+
+    def cancel_calibration(self):
+        self.cancelled = True
+        self.parent.calib_btn.configure(state="normal")
+        self.smooth_close()
+
+    def _run_calibration(self):
+        try:
+            x1, y1 = self.parent.capture_c_position()
+            if self.cancelled:
+                return
+            self.after(0, lambda: self.set_step(2))
+
+            x9, y6 = self.parent.capture_c_position()
+            if self.cancelled:
+                return
+            if x9 <= x1 or y6 <= y1 or (x9 - x1) < 80 or (y6 - y1) < 50:
+                raise ValueError("Points must run from top-left to bottom-right")
+
+            CALIBRATION.update(x1=x1, y1=y1, dx=(x9 - x1) / 8, dy=(y6 - y1) / 5)
+            self.parent.is_calibrated = True
+            self.parent.is_waiting_event = True
+
+            def _on_success():
+                self.step2_badge.configure(fg_color="#104736", text="✓")
+                self.step2_title.configure(text_color=self.parent.GREEN)
+                self.status_msg_lbl.configure(
+                    text="✓ Calibration complete! Grid is ready.",
+                    text_color=self.parent.GREEN
+                )
+                self.cancel_btn.configure(text="Done", fg_color="#087FA5", command=self.smooth_close)
+                self.parent.update_grid_status_ui(True)
+                self.parent.set_status(
+                    "Active and waiting",
+                    "The log is connected. You can return to the game.",
+                    self.parent.GREEN
+                )
+                self.after(800, self.smooth_close)
+
+            self.after(0, _on_success)
+
+            if self.parent.automine_enabled and not self.parent.automine_running:
+                time.sleep(0.5)
+                self.parent.set_status(
+                    "Running Automine",
+                    "Calibration complete. Starting Automine…",
+                    self.parent.CYAN
+                )
+                time.sleep(0.5)
+                self.parent._execute_automine_async()
+
+        except Exception as error:
+            if not self.cancelled:
+                self.after(0, lambda err=error: (
+                    self.status_msg_lbl.configure(text=f"Calibration error: {err}", text_color=self.parent.RED),
+                    self.parent.set_status("Calibration failed", str(err), self.parent.RED)
+                ))
+        finally:
+            self.after(0, lambda: self.parent.calib_btn.configure(state="normal", text="Recalibrate"))
+
+
 class QMathApp(ctk.CTk):
     BG = "#07111F"
     CARD = "#0F1D2E"
@@ -290,7 +671,7 @@ class QMathApp(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.title("QMath Solver")
-        self.geometry(f"560x{self.BASE_HEIGHT}")
+        self.geometry(f"580x{self.BASE_HEIGHT}")
         self.resizable(False, False)
         self.configure(fg_color=self.BG)
         self.protocol("WM_DELETE_WINDOW", self.close_app)
@@ -322,8 +703,13 @@ class QMathApp(ctk.CTk):
             "log_path": "",
         }
         self.load_config()
+        self.delay_chat = self.config.get("delay_chat", 200)
+        self.delay_cmd = self.config.get("delay_cmd", 800)
+        self.delay_digit = self.config.get("delay_digit", 500)
+        self.delay_submit = self.config.get("delay_submit", 300)
 
         self.build_ui()
+        self.update_grid_status_ui(self.is_calibrated)
         # Sync automine UI to loaded config state
         if self.automine_enabled:
             self._set_automine(True)
@@ -438,22 +824,31 @@ class QMathApp(ctk.CTk):
     def build_ui(self):
         # ── Header (outside tabs) ──
         header = ctk.CTkFrame(self, fg_color="transparent")
-        header.pack(fill="x", padx=24, pady=(16, 6))
+        header.pack(fill="x", padx=20, pady=(14, 6))
 
         logo = Image.open(resource_path(LOGO_ASSET))
-        self.logo_image = ctk.CTkImage(light_image=logo, dark_image=logo, size=(52, 52))
+        self.logo_image = ctk.CTkImage(light_image=logo, dark_image=logo, size=(48, 48))
         ctk.CTkLabel(header, text="", image=self.logo_image).pack(side="left", padx=(0, 12))
 
         title_box = ctk.CTkFrame(header, fg_color="transparent")
         title_box.pack(side="left", fill="x", expand=True)
         ctk.CTkLabel(
             title_box, text="QMath Solver", anchor="w",
-            font=("Segoe UI", 22, "bold"), text_color="#F3F7FB"
+            font=("Segoe UI", 21, "bold"), text_color="#F3F7FB"
         ).pack(fill="x")
         ctk.CTkLabel(
             title_box, text="Minecraft Challenges · Automine", anchor="w",
             font=("Segoe UI", 11), text_color=self.MUTED
         ).pack(fill="x", pady=(2, 0))
+
+        # Top-right quick access to Delays modal
+        self.top_delays_btn = ctk.CTkButton(
+            header, text="⚙ Delays & Config", width=130, height=34, corner_radius=8,
+            command=self.open_delays_modal, font=("Segoe UI", 11, "bold"),
+            fg_color="#16273B", hover_color=self.CARD_HOVER, text_color=self.CYAN,
+            border_width=1, border_color="#223A57"
+        )
+        self.top_delays_btn.pack(side="right", padx=(8, 0))
 
         # ── Tabview ──
         self.tabview = ctk.CTkTabview(
@@ -464,7 +859,7 @@ class QMathApp(ctk.CTk):
             segmented_button_unselected_color=self.CARD,
             segmented_button_unselected_hover_color=self.CARD_HOVER,
         )
-        self.tabview.pack(fill="both", expand=True, padx=18, pady=(2, 12))
+        self.tabview.pack(fill="both", expand=True, padx=18, pady=(0, 10))
 
         tab_qmath = self.tabview.add("Solve")
         tab_automine = self.tabview.add("Automine")
@@ -472,37 +867,66 @@ class QMathApp(ctk.CTk):
         self._build_qmath_tab(tab_qmath)
         self._build_automine_tab(tab_automine)
 
-    # ─── QMATH SOLVE TAB ─────────────────────────────────────────────
+    # ─── QMATH SOLVE TAB (NO SCROLL) ──────────────────────────────────
     def _build_qmath_tab(self, parent):
-        container = ctk.CTkScrollableFrame(
-            parent, fg_color="transparent", corner_radius=0,
-            scrollbar_button_color=self.CARD, scrollbar_button_hover_color=self.CARD_HOVER
-        )
-        container.pack(fill="both", expand=True)
+        container = ctk.CTkFrame(parent, fg_color="transparent")
+        container.pack(fill="both", expand=True, padx=4, pady=2)
 
-        # ── Status card ──
+        # ── Card 1: Status & Last Challenge Monitor (Dual-Column) ──
         status_card = ctk.CTkFrame(container, fg_color=self.CARD, corner_radius=10)
-        status_card.pack(fill="x", pady=(4, 6))
-        status_row = ctk.CTkFrame(status_card, fg_color="transparent")
-        status_row.pack(fill="x", padx=16, pady=(10, 2))
+        status_card.pack(fill="x", pady=(2, 6))
+
+        content_row = ctk.CTkFrame(status_card, fg_color="transparent")
+        content_row.pack(fill="x", padx=16, pady=10)
+
+        # Left Column: Status indicator & Log info
+        left_col = ctk.CTkFrame(content_row, fg_color="transparent")
+        left_col.pack(side="left", fill="both", expand=True)
+
+        status_row = ctk.CTkFrame(left_col, fg_color="transparent")
+        status_row.pack(fill="x")
         self.status_dot = ctk.CTkLabel(
-            status_row, text="●", width=20, font=("Segoe UI", 16), text_color=self.ORANGE
+            status_row, text="●", width=18, font=("Segoe UI", 16), text_color=self.ORANGE
         )
-        self.status_dot.pack(side="left", padx=(0, 8))
+        self.status_dot.pack(side="left", padx=(0, 6))
         self.status_title = ctk.CTkLabel(
             status_row, text="Calibration required", anchor="w",
             font=("Segoe UI", 15, "bold"), text_color="#F3F7FB"
         )
         self.status_title.pack(side="left", fill="x", expand=True)
+
         self.status_detail = ctk.CTkLabel(
-            status_card,
-            text="Calibrate the grid to get started.",
-            anchor="w", justify="left", wraplength=430,
+            left_col, text="Calibrate the grid to get started.",
+            anchor="w", justify="left", wraplength=310,
             font=("Segoe UI", 11), text_color=self.MUTED
         )
-        self.status_detail.pack(fill="x", padx=16, pady=(0, 10))
+        self.status_detail.pack(fill="x", pady=(3, 2))
 
-        # ── Automine switch inside Qmath Solve ──
+        self.log_lbl = ctk.CTkLabel(
+            left_col, text="", anchor="w",
+            font=("Segoe UI", 10), text_color=self.MUTED
+        )
+        self.log_lbl.pack(fill="x")
+
+        # Right Column: Last Challenge Box
+        challenge_box = ctk.CTkFrame(
+            content_row, fg_color="#07111F", border_width=1, border_color="#1A3452",
+            corner_radius=8, width=175
+        )
+        challenge_box.pack(side="right", fill="y", padx=(10, 0))
+
+        ctk.CTkLabel(
+            challenge_box, text="LAST CHALLENGE", anchor="w",
+            font=("Segoe UI", 9, "bold"), text_color=self.CYAN
+        ).pack(fill="x", padx=12, pady=(8, 1))
+
+        self.last_event_lbl = ctk.CTkLabel(
+            challenge_box, text="No challenges yet", anchor="w",
+            font=("Segoe UI", 13, "bold"), text_color="#F3F7FB"
+        )
+        self.last_event_lbl.pack(fill="x", padx=12, pady=(0, 8))
+
+        # ── Card 2: Automine Switch ──
         automine_card = ctk.CTkFrame(container, fg_color=self.CARD, corner_radius=10)
         automine_card.pack(fill="x", pady=(0, 6))
         am_row = ctk.CTkFrame(automine_card, fg_color="transparent")
@@ -511,163 +935,112 @@ class QMathApp(ctk.CTk):
         am_left = ctk.CTkFrame(am_row, fg_color="transparent")
         am_left.pack(side="left", fill="x", expand=True)
         ctk.CTkLabel(
-            am_left, text="⛏  Automine", anchor="w",
+            am_left, text="⛏  Automine Workflow", anchor="w",
             font=("Segoe UI", 13, "bold"), text_color="#F3F7FB"
         ).pack(fill="x")
+        ctk.CTkLabel(
+            am_left, text="Automatically hold left click + press F3+T after solving.",
+            anchor="w", font=("Segoe UI", 10), text_color=self.MUTED
+        ).pack(fill="x", pady=(1, 2))
+        ctk.CTkLabel(
+            am_left, text="Quick shortcut: Alt + A (run once manually)",
+            anchor="w", font=("Segoe UI", 10), text_color=self.PURPLE
+        ).pack(fill="x")
+
+        am_right = ctk.CTkFrame(am_row, fg_color="transparent")
+        am_right.pack(side="right", padx=(10, 0))
+
         self.qmath_automine_label = ctk.CTkLabel(
-            am_left, text="Disabled", anchor="w",
-            font=("Segoe UI", 10), text_color=self.MUTED
+            am_right, text="Disabled", anchor="e", width=60,
+            font=("Segoe UI", 10, "bold"), text_color=self.MUTED
         )
-        self.qmath_automine_label.pack(fill="x", pady=(2, 0))
+        self.qmath_automine_label.pack(side="left", padx=(0, 6))
 
         self.qmath_automine_switch = ctk.CTkSwitch(
-            am_row, text="", width=50,
+            am_right, text="", width=48,
             command=self._on_qmath_automine_switch,
             progress_color=self.GREEN,
             button_color="#F3F7FB",
             button_hover_color="#D6E0EA",
             fg_color=self.SWITCH_OFF
         )
-        self.qmath_automine_switch.pack(side="right", padx=(10, 0))
+        self.qmath_automine_switch.pack(side="left")
+
+        # ── Card 3: Calibration & Log Actions ──
+        calib_card = ctk.CTkFrame(container, fg_color=self.CARD, corner_radius=10)
+        calib_card.pack(fill="x", pady=(0, 6))
 
         ctk.CTkLabel(
-            automine_card,
-            text="After solving: hold left click + press F3+T.",
-            anchor="w", justify="left", wraplength=430,
-            font=("Segoe UI", 10), text_color=self.MUTED
-        ).pack(fill="x", padx=16, pady=(0, 10))
-
-        # ── Calibration guide ──
-        guide = ctk.CTkFrame(container, fg_color=self.CARD, corner_radius=10)
-        guide.pack(fill="x", pady=(0, 6))
-        ctk.CTkLabel(
-            guide, text="CALIBRATION", anchor="w",
+            calib_card, text="CALIBRATION & LOG CONFIGURATION", anchor="w",
             font=("Segoe UI", 10, "bold"), text_color=self.CYAN
-        ).pack(fill="x", padx=16, pady=(10, 6))
+        ).pack(fill="x", padx=16, pady=(10, 4))
+
+        status_pill_box = ctk.CTkFrame(calib_card, fg_color="#07111F", border_width=1, border_color="#1A3452", corner_radius=6)
+        status_pill_box.pack(fill="x", padx=16, pady=(0, 6))
+        self.grid_status_lbl = ctk.CTkLabel(
+            status_pill_box, text="● Grid: Calibration required", anchor="w",
+            font=("Segoe UI", 11, "bold"), text_color=self.ORANGE
+        )
+        self.grid_status_lbl.pack(fill="x", padx=10, pady=5)
+
         ctk.CTkLabel(
-            guide,
-            text="1   Center of the top-left slot  ·  1,1\n"
-                 "2   Center of the bottom-right slot  ·  9,6\n\n"
-                 "Press C at each point while /qmath is open.",
-            anchor="w", justify="left", font=("Segoe UI", 11), text_color="#D6E0EA"
+            calib_card,
+            text="Slots: (1, 1) top-left to (9, 6) bottom-right. Click Calibrate to launch assistant.",
+            anchor="w", font=("Segoe UI", 10), text_color=self.MUTED
         ).pack(fill="x", padx=16, pady=(0, 10))
 
-        # ── Action buttons ──
-        actions = ctk.CTkFrame(container, fg_color="transparent")
-        actions.pack(fill="x", pady=(0, 6))
+        # Action Buttons Row
+        actions = ctk.CTkFrame(calib_card, fg_color="transparent")
+        actions.pack(fill="x", padx=16, pady=(0, 12))
+
         self.calib_btn = ctk.CTkButton(
-            actions, text="Calibrate", height=38, corner_radius=9,
-            command=self.start_calibration, font=("Segoe UI", 13, "bold"),
+            actions, text="🎯 Calibrate Grid", height=38, corner_radius=8,
+            command=self.start_calibration, font=("Segoe UI", 12, "bold"),
             fg_color="#087FA5", hover_color="#0A95BE"
         )
-        self.calib_btn.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        self.calib_btn.pack(side="left", fill="x", expand=True, padx=(0, 6))
+
+        self.delays_btn = ctk.CTkButton(
+            actions, text="⚙ Delays", width=96, height=38, corner_radius=8,
+            command=self.open_delays_modal, font=("Segoe UI", 11, "bold"),
+            fg_color="#1A2D44", hover_color="#263D5C", text_color=self.CYAN
+        )
+        self.delays_btn.pack(side="left", padx=(0, 6))
+
         self.auto_log_btn = ctk.CTkButton(
-            actions, text="Auto log", width=88, height=38, corner_radius=9,
-            command=self.reset_auto_log, font=("Segoe UI", 12, "bold"),
-            fg_color="#1E3A5F", hover_color="#2B4C7E"
+            actions, text="↺ Auto Log", width=86, height=38, corner_radius=8,
+            command=self.reset_auto_log, font=("Segoe UI", 11, "bold"),
+            fg_color="#1A2940", hover_color="#253B57"
         )
-        self.auto_log_btn.pack(side="left", padx=(0, 8))
-        ctk.CTkButton(
-            actions, text="Choose log", width=98, height=38, corner_radius=9,
-            command=self.select_log, font=("Segoe UI", 12, "bold"),
-            fg_color="#24364A", hover_color="#30465E"
-        ).pack(side="left")
+        self.auto_log_btn.pack(side="left", padx=(0, 6))
 
-        # ── Settings (collapsible) ──
-        settings_card = ctk.CTkFrame(container, fg_color=self.CARD, corner_radius=10)
-        settings_card.pack(fill="x", pady=(0, 6))
-
-        self.settings_visible = False
-        self.settings_content = ctk.CTkFrame(settings_card, fg_color="transparent")
-
-        def toggle_settings():
-            self.settings_visible = not self.settings_visible
-            if self.settings_visible:
-                self.settings_toggle_btn.configure(text="▼ Delays")
-                self.settings_content.pack(fill="x", padx=0, pady=(0, 5))
-            else:
-                self.settings_toggle_btn.configure(text="▶ Delays")
-                self.settings_content.pack_forget()
-
-        self.settings_toggle_btn = ctk.CTkButton(
-            settings_card, text="▶ Delays", anchor="w",
-            font=("Segoe UI", 10, "bold"), text_color=self.CYAN,
-            fg_color="transparent", hover_color=self.CARD_HOVER, corner_radius=10,
-            command=toggle_settings
+        self.choose_log_btn = ctk.CTkButton(
+            actions, text="📁 Browse...", width=86, height=38, corner_radius=8,
+            command=self.select_log, font=("Segoe UI", 11, "bold"),
+            fg_color="#1A2940", hover_color="#253B57"
         )
-        self.settings_toggle_btn.pack(fill="x", padx=8, pady=8)
+        self.choose_log_btn.pack(side="left")
 
-        def create_slider(parent_frame, label_text, attr_name, default_val, min_val, max_val):
-            row = ctk.CTkFrame(parent_frame, fg_color="transparent")
-            row.pack(fill="x", padx=16, pady=4)
-            lbl = ctk.CTkLabel(
-                row, text=label_text, width=120, anchor="w",
-                font=("Segoe UI", 11), text_color="#F3F7FB"
-            )
-            lbl.pack(side="left")
-            val_lbl = ctk.CTkLabel(
-                row, text=f"{default_val} ms", width=60, anchor="e",
-                font=("Segoe UI", 11, "bold"), text_color=self.ORANGE
-            )
-            val_lbl.pack(side="right")
-            slider = ctk.CTkSlider(
-                row, from_=min_val, to=max_val,
-                number_of_steps=int((max_val - min_val) / 50),
-                button_color=self.CYAN, button_hover_color="#087FA5",
-                progress_color=self.CYAN
-            )
-            slider.set(default_val)
-            slider.pack(side="left", fill="x", expand=True, padx=10)
-
-            def on_change(value, attr=attr_name, v_lbl=val_lbl):
-                val = int(value)
-                setattr(self, attr, val)
-                v_lbl.configure(text=f"{val} ms")
-
-            slider.configure(command=on_change)
-            setattr(self, attr_name, default_val)
-
-        create_slider(self.settings_content, "Open chat (T)", "delay_chat",
-                       self.config.get("delay_chat", 200), 50, 2000)
-        create_slider(self.settings_content, "/qmath command", "delay_cmd",
-                       self.config.get("delay_cmd", 800), 100, 3000)
-        create_slider(self.settings_content, "Digit click", "delay_digit",
-                       self.config.get("delay_digit", 500), 50, 2000)
-        create_slider(self.settings_content, "Submit click", "delay_submit",
-                       self.config.get("delay_submit", 300), 50, 2000)
-
-        ctk.CTkButton(
-            self.settings_content, text="Save", width=108, height=32, corner_radius=8,
-            command=self.save_config, font=("Segoe UI", 11, "bold"),
-            fg_color="#087FA5", hover_color="#0A95BE"
-        ).pack(pady=(5, 10))
-
-        # ── Last event card ──
-        event_card = ctk.CTkFrame(container, fg_color=self.CARD, corner_radius=10)
-        event_card.pack(fill="x", pady=(0, 4))
+        # ── Card 4: Clean Footer ──
+        footer = ctk.CTkFrame(container, fg_color="#0B1626", corner_radius=8)
+        footer.pack(fill="x", pady=(2, 0))
         ctk.CTkLabel(
-            event_card, text="LAST CHALLENGE", anchor="w",
-            font=("Segoe UI", 10, "bold"), text_color=self.CYAN
-        ).pack(fill="x", padx=16, pady=(10, 2))
-        self.last_event_lbl = ctk.CTkLabel(
-            event_card, text="No challenges yet", anchor="w",
-            font=("Segoe UI", 13, "bold"), text_color="#F3F7FB"
-        )
-        self.last_event_lbl.pack(fill="x", padx=16)
-        self.log_lbl = ctk.CTkLabel(
-            event_card, text="", anchor="w", wraplength=430,
-            font=("Segoe UI", 10), text_color=self.MUTED
-        )
-        self.log_lbl.pack(fill="x", padx=16, pady=(3, 10))
+            footer, text="Mineshaft Tycoon · Minecraft Java Edition", anchor="w",
+            font=("Segoe UI", 10), text_color="#64748B"
+        ).pack(side="left", padx=12, pady=7)
+        ctk.CTkLabel(
+            footer, text="Hotkeys: C · Alt+A", anchor="e",
+            font=("Segoe UI", 10, "bold"), text_color=self.GREEN
+        ).pack(side="right", padx=12, pady=7)
 
-    # ─── AUTOMINE TAB ─────────────────────────────────────────────────
+    # ─── AUTOMINE TAB (NO SCROLL) ─────────────────────────────────────
     def _build_automine_tab(self, parent):
         container = ctk.CTkFrame(parent, fg_color="transparent")
-        container.pack(fill="both", expand=True)
+        container.pack(fill="both", expand=True, padx=4, pady=2)
 
         # ── Main info card ──
         toggle_card = ctk.CTkFrame(container, fg_color=self.CARD, corner_radius=10)
-        toggle_card.pack(fill="x", pady=(4, 8))
+        toggle_card.pack(fill="x", pady=(2, 6))
 
         toggle_header = ctk.CTkFrame(toggle_card, fg_color="transparent")
         toggle_header.pack(fill="x", padx=16, pady=(12, 4))
@@ -680,11 +1053,11 @@ class QMathApp(ctk.CTk):
         toggle_text = ctk.CTkFrame(toggle_header, fg_color="transparent")
         toggle_text.pack(side="left", fill="x", expand=True)
         ctk.CTkLabel(
-            toggle_text, text="Automine", anchor="w",
-            font=("Segoe UI", 18, "bold"), text_color="#F3F7FB"
+            toggle_text, text="Standalone Automine", anchor="w",
+            font=("Segoe UI", 17, "bold"), text_color="#F3F7FB"
         ).pack(fill="x")
         ctk.CTkLabel(
-            toggle_text, text="Click + F3+T", anchor="w",
+            toggle_text, text="Simulates holding left click and sending F3+T.", anchor="w",
             font=("Segoe UI", 11), text_color=self.MUTED
         ).pack(fill="x", pady=(2, 0))
 
@@ -698,13 +1071,13 @@ class QMathApp(ctk.CTk):
             font=("Consolas", 12, "bold"), text_color=self.CYAN
         ).pack(padx=9, pady=5)
         ctk.CTkLabel(
-            hotkey_row, text="Hotkey to run once", anchor="w",
+            hotkey_row, text="Global hotkey to run once anytime", anchor="w",
             font=("Segoe UI", 11), text_color=self.MUTED
         ).pack(side="left", padx=(10, 0))
 
         # ── Status card ──
         status_card = ctk.CTkFrame(container, fg_color=self.CARD, corner_radius=10)
-        status_card.pack(fill="x", pady=(0, 8))
+        status_card.pack(fill="x", pady=(0, 6))
         status_row = ctk.CTkFrame(status_card, fg_color="transparent")
         status_row.pack(fill="x", padx=16, pady=(10, 2))
         self.automine_status_dot = ctk.CTkLabel(
@@ -719,32 +1092,53 @@ class QMathApp(ctk.CTk):
         self.automine_status_title.pack(side="left", fill="x", expand=True)
         self.automine_status_detail = ctk.CTkLabel(
             status_card,
-            text="Ready to run.",
-            anchor="w", justify="left", wraplength=430,
+            text="Ready to run. Minecraft window check is active before firing.",
+            anchor="w", justify="left", wraplength=480,
             font=("Segoe UI", 11), text_color=self.MUTED
         )
         self.automine_status_detail.pack(fill="x", padx=16, pady=(0, 10))
 
-        # ── Activity indicator ──
+        # ── Activity & Trigger card ──
         activity_card = ctk.CTkFrame(container, fg_color=self.CARD, corner_radius=10)
-        activity_card.pack(fill="x", pady=(0, 8))
+        activity_card.pack(fill="x", pady=(0, 6))
+
+        act_row = ctk.CTkFrame(activity_card, fg_color="transparent")
+        act_row.pack(fill="x", padx=16, pady=12)
+
+        act_left = ctk.CTkFrame(act_row, fg_color="transparent")
+        act_left.pack(side="left", fill="x", expand=True)
+
         ctk.CTkLabel(
-            activity_card, text="ACTIVITY", anchor="w",
+            act_left, text="ACTIVITY STATUS", anchor="w",
             font=("Segoe UI", 10, "bold"), text_color=self.CYAN
-        ).pack(fill="x", padx=16, pady=(10, 2))
+        ).pack(fill="x")
         self.automine_activity_lbl = ctk.CTkLabel(
-            activity_card, text="No activity yet", anchor="w",
+            act_left, text="No activity yet", anchor="w",
             font=("Segoe UI", 12, "bold"), text_color=self.MUTED
         )
-        self.automine_activity_lbl.pack(fill="x", padx=16, pady=(0, 5))
+        self.automine_activity_lbl.pack(fill="x", pady=(2, 0))
 
-        # ── Run manually button ──
         self.manual_automine_btn = ctk.CTkButton(
-            activity_card, text="Run now", height=36, corner_radius=8,
+            act_row, text="Run now", width=120, height=36, corner_radius=8,
             command=self._manual_automine, font=("Segoe UI", 12, "bold"),
-            fg_color="#24364A", hover_color="#30465E"
+            fg_color="#087FA5", hover_color="#0A95BE"
         )
-        self.manual_automine_btn.pack(padx=16, pady=(4, 10))
+        self.manual_automine_btn.pack(side="right")
+
+        # ── Safety Notice Card ──
+        safety_card = ctk.CTkFrame(container, fg_color=self.CARD, corner_radius=10)
+        safety_card.pack(fill="x", pady=(0, 2))
+        ctk.CTkLabel(
+            safety_card, text="SAFETY & USAGE NOTICE", anchor="w",
+            font=("Segoe UI", 10, "bold"), text_color=self.ORANGE
+        ).pack(fill="x", padx=16, pady=(10, 2))
+        ctk.CTkLabel(
+            safety_card,
+            text="Automine uses Minecraft's native F3+T resource reload while holding left click.\n"
+                 "Input is only sent if Minecraft is the active foreground window.\n"
+                 "You can also enable automatic Automine after solving in the Solve tab.",
+            anchor="w", justify="left", font=("Segoe UI", 10), text_color=self.MUTED
+        ).pack(fill="x", padx=16, pady=(0, 10))
 
     def _manual_automine(self):
         """Manually trigger automine from the button."""
@@ -757,6 +1151,9 @@ class QMathApp(ctk.CTk):
                 with open(CONFIG_PATH, "r", encoding="utf-8") as f:
                     data = json.load(f)
                     self.config.update(data)
+                    for k in ("delay_chat", "delay_cmd", "delay_digit", "delay_submit"):
+                        if k in data:
+                            setattr(self, k, data[k])
                     # Restore automine state if saved
                     if "automine_enabled" in data:
                         self.automine_enabled = data["automine_enabled"]
@@ -789,6 +1186,23 @@ class QMathApp(ctk.CTk):
             )
         except Exception as e:
             self.set_status("Could not save settings", str(e), self.RED)
+
+    # ─── MODALS & HELPERS ─────────────────────────────────────────────
+    def open_delays_modal(self):
+        DelaysModal(self)
+
+    def update_grid_status_ui(self, is_calibrated: bool):
+        if hasattr(self, "grid_status_lbl"):
+            if is_calibrated:
+                self.grid_status_lbl.configure(
+                    text="● Grid: Calibrated (9×6 Matrix)",
+                    text_color=self.GREEN
+                )
+            else:
+                self.grid_status_lbl.configure(
+                    text="● Grid: Calibration required",
+                    text_color=self.ORANGE
+                )
 
     # ─── APP LIFECYCLE ────────────────────────────────────────────────
     def close_app(self):
@@ -851,7 +1265,7 @@ class QMathApp(ctk.CTk):
     def start_calibration(self):
         self.calib_btn.configure(state="disabled")
         self.is_waiting_event = False
-        threading.Thread(target=self.calibration_process, daemon=True).start()
+        CalibrationModal(self)
 
     @staticmethod
     def capture_c_position():
@@ -860,48 +1274,6 @@ class QMathApp(ctk.CTk):
         while keyboard.is_pressed("c"):
             time.sleep(0.05)
         return position
-
-    def calibration_process(self):
-        try:
-            self.set_status(
-                "Step 1 of 2",
-                "Place the cursor at the CENTER of slot 1,1 and press C.",
-                self.ORANGE
-            )
-            x1, y1 = self.capture_c_position()
-            self.set_status(
-                "Step 2 of 2",
-                "Place the cursor at the CENTER of slot 9,6 and press C.",
-                self.ORANGE
-            )
-            x9, y6 = self.capture_c_position()
-            if x9 <= x1 or y6 <= y1 or (x9 - x1) < 80 or (y6 - y1) < 50:
-                raise ValueError("Points must run from top-left to bottom-right")
-
-            CALIBRATION.update(x1=x1, y1=y1, dx=(x9 - x1) / 8, dy=(y6 - y1) / 5)
-            self.is_calibrated = True
-            self.is_waiting_event = True
-            self.set_status(
-                "Active and waiting",
-                "The log is connected. You can return to the game.",
-                self.GREEN
-            )
-
-            # If automine is enabled, execute it after calibration
-            if self.automine_enabled and not self.automine_running:
-                time.sleep(0.5)
-                self.set_status(
-                    "Running Automine",
-                    "Calibration complete. Starting Automine…",
-                    self.CYAN
-                )
-                time.sleep(0.5)
-                self._execute_automine_async()
-
-        except Exception as error:
-            self.set_status("Calibration failed", str(error), self.RED)
-        finally:
-            self.after(0, lambda: self.calib_btn.configure(state="normal", text="Recalibrate"))
 
     # ─── SOLVE & SUBMIT ──────────────────────────────────────────────
     def solve_and_submit(self, expression, answer):
